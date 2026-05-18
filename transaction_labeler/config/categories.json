@@ -1,0 +1,15 @@
+{
+  "categories": [
+    { "id": "food_drinks",     "label": "Food & Drinks",          "color": "#F97316" },
+    { "id": "transport",       "label": "Transport",              "color": "#3B82F6" },
+    { "id": "shopping_retail", "label": "Shopping & Retail",      "color": "#8B5CF6" },
+    { "id": "entertainment",   "label": "Entertainment & Leisure","color": "#EC4899" },
+    { "id": "health_beauty",   "label": "Health & Beauty",        "color": "#10B981" },
+    { "id": "bills_utilities", "label": "Bills & Utilities",      "color": "#6B7280" },
+    { "id": "education",       "label": "Education",              "color": "#F59E0B" },
+    { "id": "travel",          "label": "Travel",                 "color": "#06B6D4" },
+    { "id": "transfer",        "label": "Transfer (P2P)",         "color": "#64748B" },
+    { "id": "income_topup",    "label": "Income / Top-up",        "color": "#22C55E" },
+    { "id": "other",           "label": "Other",                  "color": "#94A3B8" }
+  ]
+}

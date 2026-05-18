@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transaction Labeler</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --text: #1e293b;
+    --muted: #64748b;
+    --accent: #3b82f6;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* ── Header ── */
+  .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 20px; position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .header h1 { font-size: 1.1rem; font-weight: 700; flex: 1 1 auto; }
+  .file-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .file-label { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+  input[type=file] { font-size: 0.78rem; max-width: 220px; }
+
+  /* ── Toolbar ── */
+  .toolbar { padding: 10px 20px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .filter-btn { border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 20px; padding: 4px 14px; cursor: pointer; font-size: 0.82rem; }
+  .filter-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .progress-wrap { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .progress-text { font-size: 0.82rem; color: var(--muted); white-space: nowrap; }
+  progress { width: 120px; height: 8px; border-radius: 4px; }
+  .export-btn { background: #22c55e; color: #fff; border: none; border-radius: 6px; padding: 6px 16px; cursor: pointer; font-size: 0.82rem; font-weight: 600; }
+  .export-btn:hover { background: #16a34a; }
+
+  /* ── Transaction list ── */
+  #txn-list { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; max-width: 900px; margin: 0 auto; }
+  #load-more { display: block; margin: 0 auto 24px; padding: 8px 28px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
+
+  /* ── Card ── */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; border-left: 4px solid transparent; transition: border-left-color 0.15s; }
+  .card.labeled { border-left-color: var(--card-color, #94a3b8); }
+  .card-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .badge { border-radius: 12px; padding: 2px 10px; font-size: 0.72rem; font-weight: 600; }
+  .badge-date { background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
+  .badge-debit  { background: #fee2e2; color: #b91c1c; }
+  .badge-credit { background: #dcfce7; color: #15803d; }
+  .badge-amount { background: var(--bg); border: 1px solid var(--border); color: var(--text); font-weight: 700; }
+  @media (prefers-color-scheme: dark) {
+    .badge-debit  { background: #450a0a; color: #fca5a5; }
+    .badge-credit { background: #052e16; color: #86efac; }
+  }
+  .counterparty { font-size: 1.05rem; font-weight: 700; margin-bottom: 4px; }
+  details { font-size: 0.78rem; color: var(--muted); margin-bottom: 8px; }
+  details summary { cursor: pointer; user-select: none; }
+
+  /* ── Suggestion badge ── */
+  .suggestion { display: inline-flex; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 20px; padding: 2px 10px; font-size: 0.75rem; color: var(--muted); margin-bottom: 8px; }
+  .suggestion button { border: none; background: var(--accent); color: #fff; border-radius: 10px; padding: 1px 8px; cursor: pointer; font-size: 0.72rem; }
+
+  /* ── Category buttons ── */
+  .cat-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .cat-btn { border: 1.5px solid; border-radius: 20px; padding: 3px 12px; cursor: pointer; font-size: 0.78rem; font-weight: 500; background: transparent; transition: background 0.1s, color 0.1s; }
+  .cat-btn.selected { color: #fff !important; }
+
+  /* ── Notes ── */
+  .notes-input { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 0.8rem; background: var(--bg); color: var(--text); resize: vertical; min-height: 30px; }
+  .notes-input:focus { outline: 1px solid var(--accent); }
+
+  /* ── Empty states ── */
+  .empty-state { text-align: center; padding: 48px 20px; color: var(--muted); font-size: 0.95rem; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Transaction Labeler</h1>
+  <div class="file-group">
+    <span class="file-label">Categories:</span>
+    <input type="file" id="cat-file" accept=".json">
+  </div>
+  <div class="file-group">
+    <span class="file-label">Transactions:</span>
+    <input type="file" id="txn-file" accept=".json">
+  </div>
+</div>
+
+<div class="toolbar">
+  <button class="filter-btn active" onclick="setFilter('unlabeled')">Unlabeled</button>
+  <button class="filter-btn" onclick="setFilter('all')">All</button>
+  <div class="progress-wrap">
+    <span class="progress-text" id="progress-text">— / —</span>
+    <progress id="progress-bar" value="0" max="1"></progress>
+  </div>
+  <button class="export-btn" onclick="exportJSON()">Export JSON</button>
+</div>
+
+<div id="txn-list">
+  <div class="empty-state">Load categories.json and all_transactions.json to begin.</div>
+</div>
+<button id="load-more" style="display:none" onclick="loadMore()">Load more…</button>
+
+<script>
+const PAGE_SIZE = 50;
+const DEBOUNCE_MS = 800;
+
+const state = {
+  transactions: [],
+  categories: [],
+  filter: 'unlabeled',
+  storageKey: null,
+  page: 1,         // how many pages rendered so far
+};
+
+// ── File loaders ───────────────────────────────────────────────
+
+document.getElementById('cat-file').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  readJSON(file).then(data => {
+    state.categories = data.categories || data;
+    renderList();
+  });
+});
+
+document.getElementById('txn-file').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const newKey = btoa(file.name + file.size);
+  if (state.storageKey && newKey !== state.storageKey && state.transactions.length) {
+    if (!confirm('Loading a new file will start a new session. Your previous progress is saved for the old file.')) return;
+  }
+  readJSON(file).then(data => {
+    state.transactions = data;
+    state.storageKey = newKey;
+    state.page = 1;
+    mergeLocalStorage();
+    renderList();
+  });
+});
+
+function readJSON(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = ev => { try { res(JSON.parse(ev.target.result)); } catch(e) { alert('Invalid JSON'); rej(e); } };
+    r.readAsText(file);
+  });
+}
+
+// ── localStorage ───────────────────────────────────────────────
+
+function lsKey() { return `txn_labels_${state.storageKey}`; }
+
+function saveToLocalStorage() {
+  if (!state.storageKey) return;
+  const map = {};
+  for (const t of state.transactions) map[t.id] = { label: t.label, notes: t.notes };
+  try { localStorage.setItem(lsKey(), JSON.stringify(map)); } catch (e) { /* quota */ }
+}
+
+function mergeLocalStorage() {
+  if (!state.storageKey) return;
+  const raw = localStorage.getItem(lsKey());
+  if (!raw) return;
+  const map = JSON.parse(raw);
+  for (const t of state.transactions) {
+    if (t.id in map && !t.label) {
+      t.label = map[t.id].label;
+      t.notes = map[t.id].notes || '';
+    }
+  }
+}
+
+// ── Filtering & rendering ──────────────────────────────────────
+
+function visibleTransactions() {
+  if (state.filter === 'unlabeled') return state.transactions.filter(t => !t.label);
+  return state.transactions;
+}
+
+function setFilter(f) {
+  state.filter = f;
+  state.page = 1;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.textContent.toLowerCase().includes(f)));
+  renderList();
+}
+
+function renderList() {
+  const list = document.getElementById('txn-list');
+  const visible = visibleTransactions();
+  const paged = visible.slice(0, state.page * PAGE_SIZE);
+
+  if (visible.length === 0) {
+    list.innerHTML = `<div class="empty-state">${
+      state.transactions.length ? 'All transactions are labeled! Use "All" to review.' : 'Load a transactions JSON file to begin.'
+    }</div>`;
+    document.getElementById('load-more').style.display = 'none';
+    updateProgress();
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const txn of paged) frag.appendChild(buildCard(txn));
+  list.innerHTML = '';
+  list.appendChild(frag);
+
+  const loadMoreBtn = document.getElementById('load-more');
+  loadMoreBtn.style.display = paged.length < visible.length ? 'block' : 'none';
+  updateProgress();
+}
+
+function loadMore() {
+  state.page += 1;
+  const visible = visibleTransactions();
+  const paged = visible.slice(0, state.page * PAGE_SIZE);
+  const list = document.getElementById('txn-list');
+  const from = (state.page - 1) * PAGE_SIZE;
+  const frag = document.createDocumentFragment();
+  for (const txn of paged.slice(from)) frag.appendChild(buildCard(txn));
+  list.appendChild(frag);
+  document.getElementById('load-more').style.display = paged.length < visible.length ? 'block' : 'none';
+}
+
+function updateProgress() {
+  const total = state.transactions.length;
+  const done  = state.transactions.filter(t => t.label).length;
+  document.getElementById('progress-text').textContent = `${done} / ${total} labeled`;
+  const bar = document.getElementById('progress-bar');
+  bar.value = done;
+  bar.max   = total || 1;
+}
+
+// ── Card building ──────────────────────────────────────────────
+
+function buildCard(txn) {
+  const card = document.createElement('div');
+  card.className = 'card' + (txn.label ? ' labeled' : '');
+  card.id = `card-${txn.id}`;
+
+  const catColor = txn.label ? (state.categories.find(c => c.id === txn.label) || {}).color || '#94a3b8' : 'transparent';
+  card.style.setProperty('--card-color', catColor);
+
+  // Suggestion: same counterparty labeled before
+  const suggestion = findSuggestion(txn);
+
+  card.innerHTML = `
+    <div class="card-top">
+      <span class="badge badge-date">${txn.date || '—'}</span>
+      <span class="badge badge-${txn.direction}">${txn.direction?.toUpperCase() || '—'}</span>
+      <span class="badge badge-amount">SGD ${(txn.amount || 0).toFixed(2)}</span>
+      <span style="font-size:0.72rem;color:var(--muted);margin-left:auto">${txn.source || ''}</span>
+    </div>
+    <div class="counterparty">${esc(txn.counterparty || txn.raw_description || '—')}</div>
+    ${txn.raw_description && txn.raw_description !== txn.counterparty ? `
+    <details><summary>Raw description</summary>${esc(txn.raw_description)}</details>` : ''}
+    ${suggestion ? `
+    <div class="suggestion">
+      Previously: <strong>${suggestion.label}</strong>
+      <button onclick="assignLabel('${txn.id}','${suggestion.id}',true)">Apply</button>
+    </div>` : ''}
+    <div class="cat-grid" id="cats-${txn.id}">${buildCatButtons(txn)}</div>
+    <textarea class="notes-input" placeholder="Notes…" id="notes-${txn.id}"
+      onchange="onNotesChange('${txn.id}',this.value)"
+    >${esc(txn.notes || '')}</textarea>
+  `;
+  return card;
+}
+
+function buildCatButtons(txn) {
+  if (!state.categories.length) return '<span style="color:var(--muted);font-size:0.8rem">Load categories.json to enable labeling.</span>';
+  return state.categories.map(cat => {
+    const sel = txn.label === cat.id;
+    return `<button class="cat-btn${sel ? ' selected' : ''}"
+      style="border-color:${cat.color};${sel ? `background:${cat.color}` : `color:${cat.color}`}"
+      onclick="assignLabel('${txn.id}','${cat.id}')"
+    >${esc(cat.label)}</button>`;
+  }).join('');
+}
+
+function findSuggestion(txn) {
+  if (!txn.counterparty || !state.categories.length) return null;
+  const cp = txn.counterparty.toLowerCase();
+  for (const t of state.transactions) {
+    if (t.id !== txn.id && t.label && (t.counterparty || '').toLowerCase() === cp) {
+      const cat = state.categories.find(c => c.id === t.label);
+      return cat ? { id: cat.id, label: cat.label } : null;
+    }
+  }
+  return null;
+}
+
+// ── Label assignment ───────────────────────────────────────────
+
+function assignLabel(txnId, catId, fromSuggestion = false) {
+  const txn = state.transactions.find(t => t.id === txnId);
+  if (!txn) return;
+  txn.label = catId;
+
+  // Update card visuals without full re-render
+  const card = document.getElementById(`card-${txnId}`);
+  if (card) {
+    const cat = state.categories.find(c => c.id === catId);
+    const color = cat?.color || '#94a3b8';
+    card.classList.add('labeled');
+    card.style.setProperty('--card-color', color);
+    const grid = document.getElementById(`cats-${txnId}`);
+    if (grid) grid.innerHTML = buildCatButtons(txn);
+
+    // If filtering by unlabeled, fade and remove card after a tick
+    if (state.filter === 'unlabeled') {
+      card.style.transition = 'opacity 0.3s';
+      card.style.opacity = '0';
+      setTimeout(() => {
+        card.remove();
+        const visible = visibleTransactions();
+        if (visible.length === 0) renderList();
+        updateProgress();
+      }, 300);
+    }
+  }
+
+  saveToLocalStorage();
+  updateProgress();
+}
+
+const _noteTimers = {};
+function onNotesChange(txnId, value) {
+  clearTimeout(_noteTimers[txnId]);
+  _noteTimers[txnId] = setTimeout(() => {
+    const txn = state.transactions.find(t => t.id === txnId);
+    if (txn) { txn.notes = value; saveToLocalStorage(); }
+  }, DEBOUNCE_MS);
+}
+
+// ── Export ─────────────────────────────────────────────────────
+
+function exportJSON() {
+  if (!state.transactions.length) { alert('No transactions loaded.'); return; }
+  const json = JSON.stringify(state.transactions, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  const date = new Date().toISOString().slice(0, 10);
+  a.href     = url;
+  a.download = `labeled_transactions_${date}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ── Utility ────────────────────────────────────────────────────
+
+function esc(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
